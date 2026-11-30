@@ -1,0 +1,211 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>3B Elektrik Alan (-q ve -2q)</title>
+
+  <script src="https://aframe.io/releases/1.2.0/aframe.min.js"></script>
+  <script src="https://raw.githack.com/AR-js-org/AR.js/3.4.5/aframe/build/aframe-ar.js"></script>
+</head>
+
+<body style="margin:0; overflow:hidden;">
+
+<a-scene embedded arjs="sourceType: webcam; debugUIEnabled: false;">
+
+  <a-marker preset="hiro">
+
+    <!-- NEGATİF YÜKLER -->
+    <a-sphere position="-0.65 0 0" radius="0.15" color="blue"></a-sphere>
+    <a-sphere position="0.65 0 0" radius="0.15" color="blue"></a-sphere>
+
+    <!-- SOL KÜRE -->
+    <a-entity position="-0.65 0.35 0">
+      <a-plane width="0.75" height="0.25"
+        color="black" opacity="0.9"></a-plane>
+
+      <a-text value="-q" color="white"
+        align="center" position="0 0 0.02" width="3">
+      </a-text>
+    </a-entity>
+
+    <!-- SAĞ KÜRE -->
+    <a-entity position="0.65 0.35 0">
+      <a-plane width="0.75" height="0.25"
+        color="black" opacity="0.9"></a-plane>
+
+      <a-text value="-2q" color="white"
+        align="center" position="0 0 0.02" width="3">
+      </a-text>
+    </a-entity>
+
+    <a-entity id="field"></a-entity>
+
+  </a-marker>
+
+  <a-entity camera></a-entity>
+
+</a-scene>
+
+<script>
+
+const field = document.querySelector("#field");
+
+// YÜK DEĞERLERİ
+const charges = [
+  {x:-0.65,y:0,z:0,q:-1},
+  {x: 0.65,y:0,z:0,q:-2}
+];
+
+// ELEKTRİK ALANI
+function E(x,y,z){
+
+  let Ex=0,Ey=0,Ez=0;
+
+  charges.forEach(c=>{
+
+    let dx=x-c.x;
+    let dy=y-c.y;
+    let dz=z-c.z;
+
+    let r=Math.sqrt(dx*dx+dy*dy+dz*dz);
+
+    if(r<0.05) return;
+
+    Ex+=c.q*dx/(r*r*r);
+    Ey+=c.q*dy/(r*r*r);
+    Ez+=c.q*dz/(r*r*r);
+  });
+
+  return {Ex,Ey,Ez};
+}
+
+// ALAN ÇİZGİLERİ
+function createLine(x0,y0,z0){
+
+  let x=x0,y=y0,z=z0;
+
+  for(let i=0;i<2000;i++){
+
+    let f=E(x,y,z);
+
+    let Ex=f.Ex,Ey=f.Ey,Ez=f.Ez;
+
+    let mag=Math.sqrt(Ex*Ex+Ey*Ey+Ez*Ez);
+
+    if(mag<0.0001) break;
+
+    let step=0.025;
+
+    let dx=Ex/mag*step;
+    let dy=Ey/mag*step;
+    let dz=Ez/mag*step;
+
+    let nx=x+dx;
+    let ny=y+dy;
+    let nz=z+dz;
+
+    let reached=false;
+
+    for(let c of charges){
+
+      let d=Math.sqrt(
+        (nx-c.x)**2+
+        (ny-c.y)**2+
+        (nz-c.z)**2
+      );
+
+      if(d<0.16){
+        reached=true;
+      }
+    }
+
+    // ÇİZGİ
+    let line=document.createElement("a-entity");
+
+    line.setAttribute("line",{
+      start:`${x} ${y} ${z}`,
+      end:`${nx} ${ny} ${nz}`,
+      color:"yellow"
+    });
+
+    field.appendChild(line);
+
+    // VEKTÖR OKLARI
+    if(i % 18 === 0){
+
+      let dir=new AFRAME.THREE.Vector3(dx,dy,dz).normalize();
+
+      let arrow=document.createElement("a-entity");
+
+      let arrowLeft=document.createElement("a-cylinder");
+      arrowLeft.setAttribute("radius","0.002");
+      arrowLeft.setAttribute("height","0.06");
+      arrowLeft.setAttribute("color","yellow");
+      arrowLeft.setAttribute("position","-0.017 0.022 0");
+      arrowLeft.setAttribute("rotation","0 0 -45");
+
+      let arrowRight=document.createElement("a-cylinder");
+      arrowRight.setAttribute("radius","0.002");
+      arrowRight.setAttribute("height","0.06");
+      arrowRight.setAttribute("color","yellow");
+      arrowRight.setAttribute("position","0.017 0.022 0");
+      arrowRight.setAttribute("rotation","0 0 45");
+
+      arrow.appendChild(arrowLeft);
+      arrow.appendChild(arrowRight);
+
+      arrow.setAttribute(
+        "position",
+        `${nx} ${ny} ${nz}`
+      );
+
+      let q=new AFRAME.THREE.Quaternion();
+
+      q.setFromUnitVectors(
+        new AFRAME.THREE.Vector3(0,1,0),
+        dir
+      );
+
+      arrow.object3D.quaternion.copy(q);
+
+      field.appendChild(arrow);
+    }
+
+    if(reached) break;
+
+    x=nx;
+    y=ny;
+    z=nz;
+  }
+}
+
+// YÜK MİKTARINA GÖRE ÇİZGİ SAYISI
+const baseLineCount=12;
+const startRadius=8;
+
+for(let charge of charges){
+
+  // -q = 12, -2q = 24 çizgi
+  const lineCount=baseLineCount*Math.abs(charge.q);
+
+  for(let i=0;i<lineCount;i++){
+
+    let theta=2*Math.PI*i/lineCount;
+
+    let yDirection=1-2*(i+0.5)/lineCount;
+    let phi=Math.acos(yDirection);
+
+    let x=startRadius*Math.sin(phi)*Math.cos(theta);
+    let y=startRadius*Math.cos(phi);
+    let z=startRadius*Math.sin(phi)*Math.sin(theta);
+
+    // Negatif yüklerde çizgiler yüke doğru ilerler.
+    createLine(x,y,z);
+  }
+}
+
+</script>
+
+</body>
+</html>
